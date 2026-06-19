@@ -1,0 +1,123 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+
+local flingActive = false
+local flingConnection = nil
+local bAV = nil 
+
+-- Secure GUI folder selection
+local TargetGui = game:GetService("CoreGui")
+local success, _ = pcall(function() local a = game:GetService("CoreGui").Name end)
+if not success then
+    TargetGui = LocalPlayer:WaitForChild("PlayerGui")
+end
+
+-- Remove old GUI if it exists
+if TargetGui:FindFirstChild("TouchFlingMobile_V2") then
+    TargetGui["TouchFlingMobile_V2"]:Destroy()
+end
+
+-- Creating the GUI
+local ScreenGui = Instance.new("ScreenGui")
+local ToggleButton = Instance.new("TextButton")
+local UICorner = Instance.new("UICorner")
+
+ScreenGui.Name = "TouchFlingMobile_V2"
+ScreenGui.Parent = TargetGui
+ScreenGui.ResetOnSpawn = false
+
+ToggleButton.Name = "ToggleButton"
+ToggleButton.Parent = ScreenGui
+ToggleButton.Size = UDim2.new(0, 120, 0, 50)
+ToggleButton.Position = UDim2.new(0.1, 0, 0.2, 0)
+ToggleButton.BackgroundColor3 = Color3.fromRGB(255, 65, 65)
+ToggleButton.Text = "FLING: OFF"
+ToggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+ToggleButton.Font = Enum.Font.SourceSansBold
+ToggleButton.TextSize = 18
+ToggleButton.Active = true
+ToggleButton.Draggable = true
+
+UICorner.CornerRadius = UDim.new(0, 10)
+UICorner.Parent = ToggleButton
+
+-- Core Fling Logic
+local function startFling()
+    flingConnection = RunService.Heartbeat:Connect(function()
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        
+        if not char or not hrp or not hum or hum.Health <= 0 then return end
+
+        -- Disable character collisions
+        for _, part in ipairs(char:GetChildren()) do
+            if part:IsA("BasePart") then
+                part.CanCollide = false
+            end
+        end
+
+        -- Anti-cheat bypass angular velocity object
+        if not bAV or not bAV.Parent then
+            bAV = Instance.new("BodyAngularVelocity")
+            bAV.Name = "Bypass_Velocity"
+            bAV.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
+            bAV.AngularVelocity = Vector3.new(0, 99999, 0)
+            bAV.Parent = hrp
+        end
+
+        -- Freeze linear velocity to prevent rubberbanding
+        hrp.Velocity = Vector3.new(0, 0, 0)
+
+        -- Target hitbox detection loop
+        for _, player in ipairs(Players:GetPlayers()) do
+            if player ~= LocalPlayer and player.Character then
+                local targetHrp = player.Character:FindFirstChild("HumanoidRootPart")
+                local targetHum = player.Character:FindFirstChildOfClass("Humanoid")
+                
+                if targetHrp and targetHum and targetHum.Health > 0 then
+                    local distance = (hrp.Position - targetHrp.Position).Magnitude
+                    -- Target micro-teleport injection radius
+                    if distance < 7 then
+                        hrp.CFrame = targetHrp.CFrame * CFrame.new(0, 0, 0.2)
+                    end
+                end
+            end
+        end
+    end)
+end
+
+local function stopFling()
+    if flingConnection then
+        flingConnection:Disconnect()
+        flingConnection = nil
+    end
+    if bAV then
+        bAV:Destroy()
+        bAV = nil
+    end
+end
+
+-- Button Tap Handler
+ToggleButton.Activated:Connect(function()
+    flingActive = not flingActive
+    if flingActive then
+        ToggleButton.Text = "FLING: ON"
+        ToggleButton.BackgroundColor3 = Color3.fromRGB(65, 255, 65)
+        startFling()
+    else
+        ToggleButton.Text = "FLING: OFF"
+        ToggleButton.BackgroundColor3 = Color3.fromRGB(255, 65, 65)
+        stopFling()
+    end
+end)
+
+-- Respawn bug fix handler
+LocalPlayer.CharacterAdding:Connect(function()
+    if flingActive then
+        stopFling()
+        task.wait(0.3)
+        if flingActive then startFling() end
+    end
+end)
